@@ -15,6 +15,8 @@ import { CheatsheetsPage } from "./pages/CheatsheetsPage";
 import { CheatsheetPage } from "./pages/CheatsheetPage";
 import { PythonAiInterviewPage } from "./pages/PythonAiInterviewPage";
 import { pythonAiInterviewPath } from "./lib/pythonAiInterview";
+import { HrScreeningPage } from "./pages/HrScreeningPage";
+import { hrScreeningPath } from "./lib/hrScreening";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { GlossaryPage } from "./pages/GlossaryPage";
@@ -50,6 +52,7 @@ export function App() {
         <Route path="/review" element={<ReviewPage />} />
         <Route path="/cheatsheets" element={<CheatsheetsPage />} />
         <Route path={pythonAiInterviewPath} element={<PythonAiInterviewPage />} />
+        <Route path={hrScreeningPath} element={<HrScreeningPage />} />
         <Route path={privateResumePath} element={<PrivateResumePage />} />
         <Route path="/cheatsheets/:slug" element={<CheatsheetPage />} />
         <Route path="/progress" element={<Navigate to="/cheatsheets" replace />} />

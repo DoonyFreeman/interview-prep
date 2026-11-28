@@ -93,6 +93,14 @@ delete the stored material, remove that account's file. The standard SQLite
 backup and restore do not include these files. After first release, existing
 sessions must sign in again to get a token that can read private answers.
 
+The HR screening cheatsheet uses `data/private-hr-cheatsheet/<user-id>.json`
+with the same owner fields, permissions, retention and deletion rules. This
+file contains `stages` (each with an ID, title and questions) and a `notes`
+list. Each question has an ID, priority (`frequent`, `common`, or
+`situational`), question, answer, and optional `followUp`. Keep these files
+off Git, CI and image layers. The authenticated API serves the material with
+`Cache-Control: private, no-store`.
+
 Private technical interview rehearsal notes use the same owner binding and
 file permissions under `data/private-interview/<user-id>.json`. The file
 contains `owner_email`, `owner_created_at`, and an `answers` map keyed by the

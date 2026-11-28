@@ -311,6 +311,15 @@
   white-space: pre-wrap;
 }
 
+.hr-screening-notes {
+  list-style: disc;
+  padding-inline-start: 1.2rem;
+}
+
+.hr-screening-notes li + li {
+  margin-top: 0.45rem;
+}
+
 .interview-question .interview-followup {
   margin-top: 0.72rem;
   padding-top: 0.65rem;

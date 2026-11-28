@@ -253,3 +253,38 @@ async def test_resume_pdf_requires_owner_and_matching_release(client, tmp_path, 
     assert (await client.get(url)).status_code in (401, 403)
     account.with_suffix(".pdf").write_bytes(payload + b"modified")
     assert (await client.get(url, headers=owner)).status_code == 404
+
+
+async def test_hr_cheatsheet_is_only_available_to_its_bound_owner(client, tmp_path, monkeypatch):
+    directory = tmp_path / "hr-screening"
+    directory.mkdir()
+    monkeypatch.setattr(private_hr, "HR_CHEATSHEET_DIR", directory, raising=False)
+    url = "/api/cheatsheets/hr-screening"
+    owner, profile = await register(client, "owner@example.com")
+    other, _ = await register(client, "other@example.com")
+    sheet = {
+        "stages": [{"id": 1, "title": "Synthetic section", "questions": [
+            {**ANSWER, "id": 1, "priority": "frequent"},
+        ]}],
+        "notes": ["Synthetic note"],
+    }
+    record = {"owner_email": "owner@example.com", "owner_created_at": profile["created_at"], **sheet}
+    path = directory / f"{profile['id']}.json"
+    path.write_text(json.dumps(record))
+
+    result = await client.get(url, headers=owner)
+    assert result.status_code == 200
+    assert result.json() == sheet
+    assert result.headers["Cache-Control"] == "private, no-store"
+    assert result.headers["Vary"] == "Authorization"
+    assert (await client.get(url)).status_code in (401, 403)
+    assert (await client.get(f"{url}?user_id={profile['id']}", headers=other)).json() is None
+
+    settings = get_settings()
+    legacy = jwt.encode({"sub": str(profile["id"])}, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    assert (await client.get(url, headers={"Authorization": f"Bearer {legacy}"})).json() is None
+
+    path.write_text(json.dumps({**record, "owner_email": "other@example.com"}))
+    assert (await client.get(url, headers=owner)).json() is None
+    path.unlink()
+    assert (await client.get(url, headers=owner)).json() is None

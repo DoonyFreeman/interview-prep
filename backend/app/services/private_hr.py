@@ -7,6 +7,7 @@ from typing import Annotated, Literal, TypeVar
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
 PRIVATE_HR_DIR = Path("data/private-hr")
+HR_CHEATSHEET_DIR = Path("data/private-hr-cheatsheet")
 TECHNICAL_INTERVIEW_DIR = Path("data/private-interview")
 AGENT_GUIDE_DIR = Path("data/private-agent-guide")
 RESUME_DIR = Path("data/private-resume")
@@ -39,6 +40,35 @@ class AccountBoundNotes(BaseModel):
 
 class PrivateHRFile(AccountBoundNotes):
     lessons: dict[str, AnswerGroups]
+
+
+class HrQuestion(RehearsalAnswer):
+    id: Annotated[int, Field(gt=0)]
+    priority: Literal["frequent", "common", "situational"]
+    followUp: AnswerText | None = None
+
+
+class HrStage(BaseModel):
+    id: Annotated[int, Field(gt=0)]
+    title: Question
+    questions: Annotated[list[HrQuestion], Field(min_length=1, max_length=24)]
+
+
+class HrCheatsheet(BaseModel):
+    stages: Annotated[list[HrStage], Field(min_length=1, max_length=12)]
+    notes: Annotated[list[AnswerText], Field(max_length=12)]
+
+    @model_validator(mode="after")
+    def validate_ids(self):
+        stage_ids = [stage.id for stage in self.stages]
+        question_ids = [question.id for stage in self.stages for question in stage.questions]
+        if len(set(stage_ids)) != len(stage_ids) or len(set(question_ids)) != len(question_ids):
+            raise ValueError("Stage and question IDs must be unique")
+        return self
+
+
+class HrCheatsheetFile(AccountBoundNotes, HrCheatsheet):
+    pass
 
 
 TechnicalAnswers = Annotated[dict[Slot, AnswerText], Field(max_length=100)]
@@ -160,6 +190,11 @@ def get_technical_answers(user_id: int, email: str, created_at: datetime) -> Tec
         max_bytes=MAX_TECHNICAL_FILE_BYTES,
     )
     return record.answers if record else {}
+
+
+def get_hr_cheatsheet(user_id: int, email: str, created_at: datetime) -> HrCheatsheet | None:
+    record = _load_owned_notes(HR_CHEATSHEET_DIR, HrCheatsheetFile, user_id, email, created_at)
+    return HrCheatsheet(stages=record.stages, notes=record.notes) if record else None
 
 
 def get_agent_guide(user_id: int, email: str, created_at: datetime) -> AgentGuideSections:
