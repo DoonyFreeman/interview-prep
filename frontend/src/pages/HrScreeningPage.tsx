@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
+import { InterviewPriorityFilter } from "../components/InterviewPriorityFilter";
 import { useAuth } from "../auth/AuthContext";
 import {
   filterHrQuestions,
@@ -9,6 +10,7 @@ import {
   hrScreeningTitle,
   useHrCheatsheet,
   type HrCheatsheet,
+  type InterviewPrepPriority,
 } from "../lib/hrScreening";
 import "../components/cheatsheets.css";
 import "../components/python-ai-interview.css";
@@ -16,10 +18,18 @@ import "../components/python-ai-interview.css";
 function HrQuestions({ sheet }: { sheet: HrCheatsheet }) {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState("");
+  const [priority, setPriority] = useState<InterviewPrepPriority | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const stage = sheet.stages.find(({ id }) => String(id) === params.get("topic"));
-  const matches = filterHrQuestions(sheet.stages, stage, query);
+  const filteredQuestions = filterHrQuestions(sheet.stages, stage, query);
+  const byPriority = {
+    frequent: filteredQuestions.filter((item) => item.priority === "frequent"),
+    common: filteredQuestions.filter((item) => item.priority === "common"),
+    situational: filteredQuestions.filter((item) => item.priority === "situational"),
+  };
+  const visiblePriorities = priority ? [priority] : hrPriorityOrder;
+  const visibleCount = priority ? byPriority[priority].length : filteredQuestions.length;
   const total = sheet.stages.reduce((count, group) => count + group.questions.length, 0);
 
   function showResultsStart() {
@@ -44,14 +54,6 @@ function HrQuestions({ sheet }: { sheet: HrCheatsheet }) {
           Вопросы первого звонка с рекрутером и готовые ответы на основе твоего опыта.
           Частотность — ориентир для подготовки по типичным сценариям HR-скрининга.
         </p>
-        <div className="interview-priority-guide">
-          {hrPriorityOrder.map((priority) => (
-            <div key={priority}>
-              <strong>{hrPriorities[priority].title}</strong>
-              <p>{hrPriorities[priority].description}</p>
-            </div>
-          ))}
-        </div>
       </header>
       {sheet.notes.length > 0 && (
         <details className="interview-evidence">
@@ -95,12 +97,16 @@ function HrQuestions({ sheet }: { sheet: HrCheatsheet }) {
         </aside>
 
         <div className="interview-results" ref={resultsRef}>
-          <p className="interview-count" role="status">Вопросов {matches.length} из {total}</p>
-          {matches.length === 0 && (
+          <InterviewPriorityFilter value={priority} onChange={setPriority}
+            counts={{ frequent: byPriority.frequent.length, common: byPriority.common.length, situational: byPriority.situational.length }}
+          />
+          <p className="interview-count" role="status">Вопросов {visibleCount} из {total}</p>
+          {visibleCount === 0 && (
             <div className="interview-empty">
               <p>По этому запросу вопросов нет.</p>
               <button type="button" className="cheatsheet-action cheatsheet-action-secondary" onClick={() => {
                 setQuery("");
+                setPriority(null);
                 selectStage();
                 searchRef.current?.focus();
               }}>
@@ -108,25 +114,23 @@ function HrQuestions({ sheet }: { sheet: HrCheatsheet }) {
               </button>
             </div>
           )}
-          {hrPriorityOrder.map((priority) => {
-            const questions = matches.filter((question) => question.priority === priority);
+          {visiblePriorities.map((priority) => {
+            const questions = byPriority[priority];
             if (questions.length === 0) return null;
             return (
               <section key={priority} className="interview-group" aria-labelledby={`hr-${priority}`}>
-                <h2 className="font-display" id={`hr-${priority}`}>{hrPriorities[priority].title}</h2>
+                <h2 className="font-display" id={`hr-${priority}`}>{hrPriorities[priority]}</h2>
                 {questions.map(({ id, stage, question, answer, followUp }) => (
-                  <article key={id} className="interview-question">
-                    <div className="interview-question-meta">
-                      <span className="interview-rank">#{String(id).padStart(2, "0")}</span>
-                      <span>{stage}</span>
-                    </div>
-                    <h3>{question}</h3>
-                    <details className="interview-personal" open>
-                      <summary>Как я отвечу</summary>
+                  <details className="interview-question interview-rehearsal" key={id} open={id === 1}>
+                    <summary>
+                      <span className="interview-question-meta">{stage}</span>
+                      <span className="interview-rehearsal-title">{question}</span>
+                    </summary>
+                    <div className="interview-rehearsal-answer">
                       <p>{answer}</p>
-                    </details>
-                    {followUp && <p className="interview-followup"><strong>Что подготовить</strong> {followUp}</p>}
-                  </article>
+                      {followUp && <p className="interview-followup"><strong>Что подготовить</strong> {followUp}</p>}
+                    </div>
+                  </details>
                 ))}
               </section>
             );

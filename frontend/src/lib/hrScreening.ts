@@ -5,19 +5,19 @@ export const hrScreeningPath = "/cheatsheets/hr-screening";
 export const hrScreeningTitle = "HR-скрининг Python Backend / AI Engineer";
 
 export const hrPriorities = {
-  frequent: { title: "Чаще всего", description: "Подготовь ответы на типичные вопросы первого звонка." },
-  common: { title: "Довольно часто", description: "Подготовь примеры из проектов и командной работы." },
-  situational: { title: "По ситуации", description: "Повтори уточнения, которые зависят от роли и хода разговора." },
+  frequent: "Чаще всего",
+  common: "Довольно часто",
+  situational: "По ситуации",
 } as const;
 
 export const hrPriorityOrder = ["frequent", "common", "situational"] as const;
-type HrPriority = (typeof hrPriorityOrder)[number];
+export type InterviewPrepPriority = (typeof hrPriorityOrder)[number];
 
 type HrQuestion = {
   id: number;
   question: string;
   answer: string;
-  priority: HrPriority;
+  priority: InterviewPrepPriority;
   followUp?: string;
 };
 
