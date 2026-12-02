@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import Depends, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +11,7 @@ from app.config import get_settings
 from app.database import get_session
 from app.models import User
 from app.services import auth as auth_service
+from app.services import private_hr
 
 _bearer = HTTPBearer(auto_error=True)
 
@@ -45,6 +47,27 @@ def has_account_bound_token(
 ) -> bool:
     """Older tokens continue working elsewhere; private notes need a fresh login."""
     return token_matches_account(credentials.credentials, user.created_at)
+
+
+async def get_interview_material_owner(
+    user: User = Depends(get_current_user),
+    account_bound: bool = Depends(has_account_bound_token),
+    session: AsyncSession = Depends(get_session),
+) -> User | None:
+    """Resolve a direct interview-only grant after validating the viewer's session."""
+    if not account_bound:
+        return None
+    share = await run_in_threadpool(private_hr.get_interview_share, user.id, user.email, user.created_at)
+    if share is None:
+        return user
+    source = await auth_service.get_user_by_id(session, share.source_user_id)
+    if (
+        source is None
+        or source.email != share.source_email
+        or source.created_at != share.source_created_at
+    ):
+        return None
+    return source
 
 
 async def get_current_admin(user: User = Depends(get_current_user)) -> User:

@@ -1,7 +1,11 @@
 """Account-bound interview and resume cheatsheets."""
 from fastapi import APIRouter, Depends, Response
 
-from app.auth.dependencies import get_current_user, has_account_bound_token
+from app.auth.dependencies import (
+    get_current_user,
+    get_interview_material_owner,
+    has_account_bound_token,
+)
 from app.models import User
 from app.services import private_hr
 
@@ -15,12 +19,12 @@ router = APIRouter()
 )
 def get_private_hr_cheatsheet(
     response: Response,
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_interview_material_owner),
     account_bound: bool = Depends(has_account_bound_token),
 ):
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization"
-    if not account_bound:
+    if not account_bound or user is None:
         return None
     return private_hr.get_hr_cheatsheet(user.id, user.email, user.created_at)
 
@@ -28,12 +32,12 @@ def get_private_hr_cheatsheet(
 @router.get("/cheatsheets/python-ai-interview/answers", response_model=private_hr.TechnicalAnswers)
 def get_private_interview_answers(
     response: Response,
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_interview_material_owner),
     account_bound: bool = Depends(has_account_bound_token),
 ):
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization"
-    if not account_bound:
+    if not account_bound or user is None:
         return {}
     return private_hr.get_technical_answers(user.id, user.email, user.created_at)
 
@@ -41,12 +45,12 @@ def get_private_interview_answers(
 @router.get("/cheatsheets/python-ai-interview/agent-guide", response_model=private_hr.AgentGuideSections)
 def get_private_agent_guide(
     response: Response,
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_interview_material_owner),
     account_bound: bool = Depends(has_account_bound_token),
 ):
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization"
-    if not account_bound:
+    if not account_bound or user is None:
         return []
     return private_hr.get_agent_guide(user.id, user.email, user.created_at)
 
@@ -57,19 +61,19 @@ def get_private_agent_guide(
 )
 def get_private_interview_resume(
     response: Response,
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_interview_material_owner),
     account_bound: bool = Depends(has_account_bound_token),
 ):
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization"
-    if not account_bound:
+    if not account_bound or user is None:
         return None
     return private_hr.get_interview_resume(user.id, user.email, user.created_at)
 
 
 @router.get("/cheatsheets/python-ai-interview/resume/pdf", response_class=Response)
 def view_private_interview_resume_pdf(
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_interview_material_owner),
     account_bound: bool = Depends(has_account_bound_token),
 ):
     headers = {
@@ -79,7 +83,7 @@ def view_private_interview_resume_pdf(
     }
     content = (
         private_hr.get_interview_resume_pdf(user.id, user.email, user.created_at)
-        if account_bound else None
+        if account_bound and user is not None else None
     )
     if content is None:
         return Response(status_code=404, headers=headers)
@@ -90,12 +94,12 @@ def view_private_interview_resume_pdf(
 @router.get("/cheatsheets/my-resume", response_model=private_hr.ResumeSections, response_model_exclude_none=True)
 def get_private_resume(
     response: Response,
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_interview_material_owner),
     account_bound: bool = Depends(has_account_bound_token),
 ):
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization"
-    if not account_bound:
+    if not account_bound or user is None:
         return []
     return private_hr.get_resume(user.id, user.email, user.created_at)
 
@@ -103,11 +107,14 @@ def get_private_resume(
 
 @router.get("/cheatsheets/my-resume/pdf", response_class=Response)
 def download_private_resume(
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_interview_material_owner),
     account_bound: bool = Depends(has_account_bound_token),
 ):
     headers = {"Cache-Control": "private, no-store", "Vary": "Authorization"}
-    content = private_hr.get_resume_pdf(user.id, user.email, user.created_at) if account_bound else None
+    content = (
+        private_hr.get_resume_pdf(user.id, user.email, user.created_at)
+        if account_bound and user is not None else None
+    )
     if content is None:
         return Response(status_code=404, headers=headers)
     headers["Content-Disposition"] = 'attachment; filename="my-resume-cheatsheet.pdf"'

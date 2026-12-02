@@ -70,7 +70,7 @@ function AgentGuide({ sections }: { sections: PrivateAgentGuideSection[] }) {
   const { t } = useTranslation();
   const count = sections.reduce((total, { items }) => total + items.length, 0);
   return (
-    <details className="interview-evidence interview-agent-guide">
+    <details className="interview-evidence interview-agent-guide" open>
       <summary>
         {t("pythonAiInterview.agentGuide")}{" "}
         <span className="cheatsheet-page-count">
@@ -156,6 +156,7 @@ export function PythonAiInterviewPage() {
         </div>
       </header>
 
+      <a href="#technical-question-list" className="cheatsheet-back-link mb-3">К общим техническим вопросам ↓</a>
       {!privateSuspended && token && <PrivateInterviewResume key={token} token={token} />}
       {!privateSuspended && guideReady && !!guide?.length && <AgentGuide sections={guide} />}
       <SourceCoverage />
@@ -195,7 +196,7 @@ export function PythonAiInterviewPage() {
           </div>
         </aside>
 
-        <div className="interview-results" ref={resultsRef}>
+        <div className="interview-results" id="technical-question-list" ref={resultsRef} tabIndex={-1}>
           <p className="interview-count" role="status">
             {t("pythonAiInterview.results", { count: matches.length, total: interviewQuestions.length })}
           </p>
@@ -230,7 +231,7 @@ export function PythonAiInterviewPage() {
                     <h3 lang="ru">{question}</h3>
                     <p lang="ru">{answer}</p>
                     {privateAnswers && Object.hasOwn(privateAnswers, id) && (
-                      <details className="interview-personal">
+                      <details className="interview-personal" open>
                         <summary>{t("pythonAiInterview.personalAnswer")}</summary>
                         <p lang="ru">{privateAnswers[id]}</p>
                       </details>

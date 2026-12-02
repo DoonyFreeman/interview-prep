@@ -6,6 +6,7 @@ from typing import Annotated, Literal, TypeVar
 
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
+INTERVIEW_SHARES_DIR = Path("data/private-interview-shares")
 PRIVATE_HR_DIR = Path("data/private-hr")
 HR_CHEATSHEET_DIR = Path("data/private-hr-cheatsheet")
 TECHNICAL_INTERVIEW_DIR = Path("data/private-interview")
@@ -37,6 +38,12 @@ AnswerGroups = dict[Slot, Annotated[list[RehearsalAnswer], Field(max_length=24)]
 class AccountBoundNotes(BaseModel):
     owner_email: Annotated[str, StringConstraints(min_length=1, max_length=255)]
     owner_created_at: datetime
+
+
+class InterviewShareFile(AccountBoundNotes):
+    source_user_id: Annotated[int, Field(gt=0)]
+    source_email: Annotated[str, StringConstraints(min_length=1, max_length=255)]
+    source_created_at: datetime
 
 
 class PrivateHRFile(AccountBoundNotes):
@@ -198,6 +205,10 @@ class OpenspecAvailability(BaseModel):
 
 
 Notes = TypeVar("Notes", bound=AccountBoundNotes)
+
+
+def get_interview_share(user_id: int, email: str, created_at: datetime) -> InterviewShareFile | None:
+    return _load_owned_notes(INTERVIEW_SHARES_DIR, InterviewShareFile, user_id, email, created_at)
 
 
 def get_answers(

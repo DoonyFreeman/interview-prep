@@ -117,6 +117,15 @@ questions and verification notes for each case. Place the source PDF at
 To refresh existing technical answers, merge the new values by question ID
 into the owner's existing `answers` map before replacing the file.
 
+For mentor access, create `data/private-interview-shares/<viewer-id>.json`
+on the private volume after confirming the recipient's account. Use the
+same transfer and file permissions as for private notes. Set `owner_email`
+and `owner_created_at` to the recipient's account values, and
+`source_user_id`, `source_email`, and `source_created_at` to the account that
+owns the interview materials. The recipient reads the current HR rehearsal
+materials, technical interview materials, and personal resume with its PDF
+exports. To revoke future reads, remove the grant file.
+
 The account-only agent interview guide uses `data/private-agent-guide/<user-id>.json`
 with the same owner fields and a `sections` list. Each section has a heading and
 question-answer items. Both the questions and answers are read from this

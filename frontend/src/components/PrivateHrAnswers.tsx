@@ -20,7 +20,7 @@ export function PrivateHrAnswers({ slot }: { slot: string }) {
       <p className="mt-0.5 mb-3 text-xs text-muted">{t("privateHr.subtitle")}</p>
       <div className="space-y-2">
         {items.map(({ question, answer }) => (
-          <details key={question} className="rounded-lg border border-border bg-surface">
+          <details key={question} className="rounded-lg border border-border bg-surface" open>
             <summary className="min-h-11 cursor-pointer rounded-lg px-3 py-2.5 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-primary">
               {question}
             </summary>

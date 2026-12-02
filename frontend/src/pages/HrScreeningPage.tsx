@@ -121,7 +121,7 @@ function HrQuestions({ sheet }: { sheet: HrCheatsheet }) {
               <section key={priority} className="interview-group" aria-labelledby={`hr-${priority}`}>
                 <h2 className="font-display" id={`hr-${priority}`}>{hrPriorities[priority]}</h2>
                 {questions.map(({ id, stage, question, answer, followUp }) => (
-                  <details className="interview-question interview-rehearsal" key={id} open={id === 1}>
+                  <details className="interview-question interview-rehearsal" key={id} open>
                     <summary>
                       <span className="interview-question-meta">{stage}</span>
                       <span className="interview-rehearsal-title">{question}</span>

@@ -95,7 +95,7 @@ export function PrivateInterviewResume({ token }: { token: string }) {
           )}
         </header>
         {error && <p role="alert">{error}</p>}
-        <details className="interview-evidence">
+        <details className="interview-evidence" open>
           <summary>Вопросы по резюме <span className="cheatsheet-page-count">Кейсы · {data.cases.length}</span></summary>
           <div className="interview-evidence-body interview-agent-guide-content">
             <p>Приоритет — ориентир для подготовки. В PDF показаны варианты реализации и схемы для разбора на интервью.</p>
@@ -123,7 +123,7 @@ export function PrivateInterviewResume({ token }: { token: string }) {
                         )}
                       </header>
                       {questions.map(({ question, answer }) => (
-                        <details className="interview-personal" key={question}>
+                        <details className="interview-personal" key={question} open>
                           <summary>{question}</summary>
                           <p>{answer}</p>
                         </details>

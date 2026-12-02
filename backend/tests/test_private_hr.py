@@ -341,3 +341,120 @@ async def test_interview_resume_and_pdf_are_bound_to_owner_and_digest(client, tm
         path.write_text(json.dumps(invalid))
         assert (await client.get(url, headers=owner)).json() is None
         assert (await client.get(pdf_url, headers=owner)).status_code == 404
+
+
+async def test_mentor_reads_live_interview_materials_with_a_direct_bound_grant(client, tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    directories = (
+        "INTERVIEW_SHARES_DIR", "HR_CHEATSHEET_DIR", "TECHNICAL_INTERVIEW_DIR",
+        "AGENT_GUIDE_DIR", "RESUME_DIR", "INTERVIEW_RESUME_DIR", "PRIVATE_HR_DIR",
+        "OPENSPEC_DIR",
+    )
+    for name in directories:
+        directory = tmp_path / name
+        directory.mkdir()
+        monkeypatch.setattr(private_hr, name, directory)
+    owner, profile = await register(client, "owner@example.com")
+    mentor, mentor_profile = await register(client, "mentor@example.com")
+    other, other_profile = await register(client, "other@example.com")
+    binding = {"owner_email": profile["email"], "owner_created_at": profile["created_at"]}
+    grant = {
+        "owner_email": mentor_profile["email"],
+        "owner_created_at": mentor_profile["created_at"],
+        "source_user_id": profile["id"],
+        "source_email": profile["email"],
+        "source_created_at": profile["created_at"],
+    }
+    grant_path = private_hr.INTERVIEW_SHARES_DIR / f"{mentor_profile['id']}.json"
+    grant_path.write_text(json.dumps(grant))
+    pdf = b"%PDF-1.4\nSynthetic private export"
+    digest = sha256(pdf).hexdigest()
+    cases = [{
+        "page": 1, "title": "Synthetic case", "priority": "frequent",
+        "questions": [ANSWER], "verify": "Synthetic verification",
+    }]
+    section = {
+        "id": "synthetic-case", "title": "Synthetic resume", "quote": "Synthetic quote",
+        "panels": [{"title": "Synthetic panel", "text": "Synthetic text"}],
+        "scenarios": [], "questions": [ANSWER], "terms": [],
+    }
+    records = {
+        "HR_CHEATSHEET_DIR": {
+            "stages": [{"id": 1, "title": "Synthetic stage", "questions": [
+                {**ANSWER, "id": 1, "priority": "frequent"},
+            ]}], "notes": [],
+        },
+        "TECHNICAL_INTERVIEW_DIR": {"answers": {"synthetic-question": ANSWER["answer"]}},
+        "AGENT_GUIDE_DIR": {"sections": [{"heading": "Synthetic guide", "items": [ANSWER]}]},
+        "RESUME_DIR": {"sections": [section], "pdf_sha256": digest},
+        "INTERVIEW_RESUME_DIR": {"cases": cases, "pdf_sha256": digest},
+        "PRIVATE_HR_DIR": {"lessons": {LESSON: {"self-intro": [ANSWER]}}},
+        "OPENSPEC_DIR": {"original_sha256": digest},
+    }
+    for name, record in records.items():
+        path = getattr(private_hr, name) / f"{profile['id']}.json"
+        path.write_text(json.dumps({**binding, **record}))
+    for name in ("RESUME_DIR", "INTERVIEW_RESUME_DIR", "OPENSPEC_DIR"):
+        (getattr(private_hr, name) / f"{profile['id']}.pdf").write_bytes(pdf)
+
+    urls = (
+        "/api/cheatsheets/hr-screening", TECHNICAL_URL, AGENT_GUIDE_URL,
+        "/api/cheatsheets/my-resume", "/api/cheatsheets/python-ai-interview/resume",
+        PRIVATE_URL, "/api/cheatsheets/my-resume/pdf",
+        "/api/cheatsheets/python-ai-interview/resume/pdf",
+    )
+    for url in urls:
+        expected = await client.get(url, headers=owner)
+        result = await client.get(url, headers=mentor)
+        assert result.status_code == expected.status_code == 200
+        assert result.content == expected.content
+        assert result.headers["Cache-Control"] == "private, no-store"
+        assert result.headers["Vary"] == "Authorization"
+        assert (await client.get(url)).status_code in (401, 403)
+        assert ANSWER["answer"] not in (await client.get(url, headers=other)).text
+    assert (await client.get("/api/cheatsheets/my-openspec/pdf", headers=mentor)).status_code == 404
+    assert (await client.get("/api/auth/me", headers=mentor)).json()["id"] == mentor_profile["id"]
+
+    # A second grant on the source cannot make a mentor follow another account.
+    source_grant = private_hr.INTERVIEW_SHARES_DIR / f"{profile['id']}.json"
+    source_grant.write_text(json.dumps({
+        **binding, "source_user_id": other_profile["id"],
+        "source_email": other_profile["email"], "source_created_at": other_profile["created_at"],
+    }))
+    assert (await client.get(TECHNICAL_URL, headers=mentor)).json() == records["TECHNICAL_INTERVIEW_DIR"]["answers"]
+    source_grant.unlink()
+
+    # Each request reads the current source, and removing the grant revokes the view.
+    path = private_hr.TECHNICAL_INTERVIEW_DIR / f"{profile['id']}.json"
+    changed = {"synthetic-question": "Updated synthetic answer"}
+    path.write_text(json.dumps({**binding, "answers": changed}))
+    assert (await client.get(TECHNICAL_URL, headers=mentor)).json() == changed
+
+    settings = get_settings()
+    stale_token = jwt.encode(
+        {"sub": str(mentor_profile["id"])}, settings.jwt_secret, algorithm=settings.jwt_algorithm,
+    )
+    stale_header = {"Authorization": f"Bearer {stale_token}"}
+    assert (await client.get(TECHNICAL_URL, headers=stale_header)).json() == {}
+    assert (await client.get("/api/cheatsheets/my-resume/pdf", headers=stale_header)).status_code == 404
+    for invalid in (
+        {**grant, "owner_email": "wrong@example.com"},
+        {**grant, "owner_created_at": "2000-01-01T00:00:00"},
+        {**grant, "source_email": "wrong@example.com"},
+        {**grant, "source_created_at": "2000-01-01T00:00:00"},
+        {**grant, "source_user_id": 999999},
+        {**grant, "source_user_id": -1},
+    ):
+        grant_path.write_text(json.dumps(invalid))
+        for url in urls:
+            result = await client.get(url, headers=mentor)
+            assert result.status_code in (200, 404)
+            assert ANSWER["answer"] not in result.text
+            assert "Updated synthetic answer" not in result.text
+            if url.endswith("/pdf"):
+                assert result.status_code == 404
+
+    grant_path.unlink()
+    assert (await client.get(TECHNICAL_URL, headers=mentor)).json() == {}
+    assert (await client.get("/api/cheatsheets/my-resume/pdf", headers=mentor)).status_code == 404
