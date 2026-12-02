@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { usePrivateAgentGuide, usePrivateInterviewAnswers } from "../api/hooks";
 import type { PrivateAgentGuideSection } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { PrivateInterviewResume } from "../components/PrivateInterviewResume";
 import { getToken } from "../lib/token";
 import {
   filterQuestions,
@@ -112,7 +113,7 @@ export function PythonAiInterviewPage() {
   }, []);
 
   useLayoutEffect(() => {
-    if (!token || (data && Object.keys(data).length === 0 && guide?.length === 0)) return;
+    if (!token) return;
     // A back/forward cache entry can outlive both the session and the notes.
     function removePrivateContent(event: PageTransitionEvent) {
       if (event.persisted) flushSync(() => setPrivateSuspended(true));
@@ -126,7 +127,7 @@ export function PythonAiInterviewPage() {
       window.removeEventListener("pagehide", removePrivateContent);
       window.removeEventListener("pageshow", reloadOnRestore);
     };
-  }, [data, guide, token]);
+  }, [token]);
 
   function showResultsStart() {
     const results = resultsRef.current;
@@ -155,6 +156,7 @@ export function PythonAiInterviewPage() {
         </div>
       </header>
 
+      {!privateSuspended && token && <PrivateInterviewResume key={token} token={token} />}
       {!privateSuspended && guideReady && !!guide?.length && <AgentGuide sections={guide} />}
       <SourceCoverage />
 

@@ -288,3 +288,56 @@ async def test_hr_cheatsheet_is_only_available_to_its_bound_owner(client, tmp_pa
     assert (await client.get(url, headers=owner)).json() is None
     path.unlink()
     assert (await client.get(url, headers=owner)).json() is None
+
+
+async def test_interview_resume_and_pdf_are_bound_to_owner_and_digest(client, tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    monkeypatch.setattr(private_hr, "INTERVIEW_RESUME_DIR", tmp_path)
+    owner, profile = await register(client, "owner@example.com")
+    other, _ = await register(client, "other@example.com")
+    url = "/api/cheatsheets/python-ai-interview/resume"
+    pdf_url = f"{url}/pdf"
+    cases = [{"page": 1, "title": "Synthetic case", "priority": "frequent",
+              "questions": [ANSWER], "verify": "Synthetic verification note"}]
+    pdf = b"%PDF-1.4\nSynthetic private document"
+    path = tmp_path / f"{profile['id']}.json"
+    pdf_path = path.with_suffix(".pdf")
+    record = {"owner_email": "owner@example.com", "owner_created_at": profile["created_at"],
+              "cases": cases, "pdf_sha256": sha256(pdf).hexdigest()}
+    path.write_text(json.dumps(record))
+    pdf_path.write_bytes(pdf)
+    result = await client.get(url, headers=owner)
+    assert result.status_code == 200
+    assert result.json() == {"cases": cases, "pdf": True}
+    assert result.headers["Cache-Control"] == "private, no-store"
+    assert result.headers["Vary"] == "Authorization"
+    result = await client.get(pdf_url, headers=owner)
+    assert result.content == pdf
+    assert result.headers["Content-Type"] == "application/pdf"
+    assert result.headers["Content-Disposition"].startswith("inline;")
+    assert result.headers["X-Content-Type-Options"] == "nosniff"
+    assert result.headers["Cache-Control"] == "private, no-store"
+    assert result.headers["Vary"] == "Authorization"
+
+    settings = get_settings()
+    stale = jwt.encode({"sub": str(profile["id"])}, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    for headers in (other, {"Authorization": f"Bearer {stale}"}):
+        assert (await client.get(f"{url}?user_id={profile['id']}", headers=headers)).json() is None
+        assert (await client.get(pdf_url, headers=headers)).status_code == 404
+    for endpoint in (url, pdf_url):
+        assert (await client.get(endpoint)).status_code in (401, 403)
+
+    pdf_path.write_bytes(pdf + b"tampered")
+    assert (await client.get(url, headers=owner)).json() == {"cases": cases, "pdf": False}
+    assert (await client.get(pdf_url, headers=owner)).status_code == 404
+    pdf_path.write_bytes(pdf)
+    for invalid in (
+        {**record, "owner_email": "other@example.com"},
+        {**record, "owner_created_at": "2000-01-01T00:00:00"},
+        {**record, "cases": [{**cases[0], "page": 9}]},
+        {**record, "cases": cases * 2},
+    ):
+        path.write_text(json.dumps(invalid))
+        assert (await client.get(url, headers=owner)).json() is None
+        assert (await client.get(pdf_url, headers=owner)).status_code == 404

@@ -11,6 +11,7 @@ HR_CHEATSHEET_DIR = Path("data/private-hr-cheatsheet")
 TECHNICAL_INTERVIEW_DIR = Path("data/private-interview")
 AGENT_GUIDE_DIR = Path("data/private-agent-guide")
 RESUME_DIR = Path("data/private-resume")
+INTERVIEW_RESUME_DIR = Path("data/private-interview-resume")
 OPENSPEC_DIR = Path("data/private-openspec")
 COMMON_CHEATSHEETS_PDF = Path(__file__).resolve().parents[1] / "static/cheatsheets/cheatsheets-all.pdf"
 MAX_OPENSPEC_PDF_BYTES = 16 * 1024 * 1024
@@ -146,6 +147,31 @@ class ResumeFile(AccountBoundNotes):
     pdf_sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")] | None = None
 
 
+class InterviewResumeCase(BaseModel):
+    page: Annotated[int, Field(ge=1, le=8)]
+    title: Question
+    priority: Literal["frequent", "common", "situational"]
+    questions: Annotated[list[RehearsalAnswer], Field(min_length=1, max_length=24)]
+    verify: AnswerText
+
+
+class InterviewResumeFile(AccountBoundNotes):
+    cases: Annotated[list[InterviewResumeCase], Field(min_length=1, max_length=8)]
+    pdf_sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")] | None = None
+
+    @model_validator(mode="after")
+    def validate_pages(self):
+        pages = [case.page for case in self.cases]
+        if len(set(pages)) != len(pages):
+            raise ValueError("Case pages must be unique")
+        return self
+
+
+class InterviewResume(BaseModel):
+    cases: list[InterviewResumeCase]
+    pdf: bool
+
+
 OpenspecKind = Literal["original", "bundle"]
 PdfDigest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 _pdf_digest = TypeAdapter(PdfDigest)
@@ -227,6 +253,27 @@ def get_resume_pdf(user_id: int, email: str, created_at: datetime) -> bytes | No
     if len(content) > max_pdf_bytes or not content.startswith(b"%PDF-"):
         return None
     return content if sha256(content).hexdigest() == record.pdf_sha256 else None
+
+
+def get_interview_resume(user_id: int, email: str, created_at: datetime) -> InterviewResume | None:
+    record = _load_owned_notes(
+        INTERVIEW_RESUME_DIR, InterviewResumeFile, user_id, email, created_at,
+        max_bytes=MAX_TECHNICAL_FILE_BYTES,
+    )
+    if record is None:
+        return None
+    return InterviewResume(
+        cases=record.cases,
+        pdf=_read_pdf(INTERVIEW_RESUME_DIR / f"{user_id}.pdf", record.pdf_sha256) is not None,
+    )
+
+
+def get_interview_resume_pdf(user_id: int, email: str, created_at: datetime) -> bytes | None:
+    record = _load_owned_notes(
+        INTERVIEW_RESUME_DIR, InterviewResumeFile, user_id, email, created_at,
+        max_bytes=MAX_TECHNICAL_FILE_BYTES,
+    )
+    return _read_pdf(INTERVIEW_RESUME_DIR / f"{user_id}.pdf", record.pdf_sha256) if record else None
 
 
 def _load_owned_notes(

@@ -51,6 +51,42 @@ def get_private_agent_guide(
     return private_hr.get_agent_guide(user.id, user.email, user.created_at)
 
 
+@router.get(
+    "/cheatsheets/python-ai-interview/resume",
+    response_model=private_hr.InterviewResume | None,
+)
+def get_private_interview_resume(
+    response: Response,
+    user: User = Depends(get_current_user),
+    account_bound: bool = Depends(has_account_bound_token),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    if not account_bound:
+        return None
+    return private_hr.get_interview_resume(user.id, user.email, user.created_at)
+
+
+@router.get("/cheatsheets/python-ai-interview/resume/pdf", response_class=Response)
+def view_private_interview_resume_pdf(
+    user: User = Depends(get_current_user),
+    account_bound: bool = Depends(has_account_bound_token),
+):
+    headers = {
+        "Cache-Control": "private, no-store",
+        "Vary": "Authorization",
+        "X-Content-Type-Options": "nosniff",
+    }
+    content = (
+        private_hr.get_interview_resume_pdf(user.id, user.email, user.created_at)
+        if account_bound else None
+    )
+    if content is None:
+        return Response(status_code=404, headers=headers)
+    headers["Content-Disposition"] = 'inline; filename="interview-resume.pdf"'
+    return Response(content=content, media_type="application/pdf", headers=headers)
+
+
 @router.get("/cheatsheets/my-resume", response_model=private_hr.ResumeSections, response_model_exclude_none=True)
 def get_private_resume(
     response: Response,

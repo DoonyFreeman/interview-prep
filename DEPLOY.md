@@ -108,6 +108,15 @@ stable IDs in the Python AI interview question bank. The authenticated answers
 endpoint serves it to the bound account with `Cache-Control: private, no-store`.
 The same private transfer, retention and deletion rules apply.
 
+The technical interview block "По моему резюме" uses
+`data/private-interview-resume/<user-id>.json` with the same owner fields and
+permissions. Its `cases` list contains the source PDF page, title, priority,
+questions and verification notes for each case. Place the source PDF at
+`data/private-interview-resume/<user-id>.pdf` and record its SHA-256 in
+`pdf_sha256`. Install the PDF first, then atomically replace the manifest.
+To refresh existing technical answers, merge the new values by question ID
+into the owner's existing `answers` map before replacing the file.
+
 The account-only agent interview guide uses `data/private-agent-guide/<user-id>.json`
 with the same owner fields and a `sections` list. Each section has a heading and
 question-answer items. Both the questions and answers are read from this
